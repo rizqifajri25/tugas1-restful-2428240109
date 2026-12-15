@@ -1,0 +1,8 @@
+node_modules
+.git
+.env
+images
+Tugas 3
+*.pdf
+*.postman_collection.json
+*.postman_environment.json

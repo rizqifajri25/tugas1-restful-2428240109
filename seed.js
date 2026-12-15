@@ -1,4 +1,8 @@
 require('dotenv').config({ quiet: true });
+const dns = require('node:dns');
+if ((process.env.DB_URI || '').startsWith('mongodb+srv://')) {
+    try { dns.setServers(['8.8.8.8', '1.1.1.1']); } catch { /* gunakan DNS sistem */ }
+}
 const mongoose = require('mongoose');
 const menuItemsModel = require('./models/menuItemsModel');
 const Category = require('./models/categoryModel');
