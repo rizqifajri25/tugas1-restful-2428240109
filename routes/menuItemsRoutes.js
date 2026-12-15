@@ -7,6 +7,10 @@ const router = express.Router();
 
 // Publik
 router.get('/categories', menuItemsController.getCategories);
+router.post('/categories', verifyToken, hanyaRole('user', 'admin'), menuItemsController.createCategory);
+router.put('/categories/:id', verifyToken, hanyaRole('user', 'admin'), menuItemsController.updateCategory);
+router.delete('/categories/:id', verifyToken, hanyaRole('admin'), menuItemsController.removeCategory);
+
 router.get('/', menuItemsController.getAll);
 router.get('/:id', menuItemsController.getById);
 

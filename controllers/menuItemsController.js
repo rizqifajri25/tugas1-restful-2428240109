@@ -80,6 +80,66 @@ exports.getCategories = async (req, res) => {
     res.json(await menuItemsModel.getCategories());
 };
 
+function validateCategoryBody(body, requireName = true) {
+    if (!body || typeof body !== 'object' || Array.isArray(body)) {
+        throw errorHttp(400, 'Data kategori tidak valid.');
+    }
+    const allowed = ['nama', 'kode'];
+    const unknown = Object.keys(body).filter((k) => !allowed.includes(k));
+    if (unknown.length) {
+        throw errorHttp(400, `Kolom tidak dikenal: ${unknown.join(', ')}`);
+    }
+    if (requireName && (typeof body.nama !== 'string' || !body.nama.trim())) {
+        throw errorHttp(400, 'Nama kategori wajib diisi.');
+    }
+    if (body.nama !== undefined) {
+        if (typeof body.nama !== 'string' || body.nama.trim().length < 2 || body.nama.trim().length > 40) {
+            throw errorHttp(400, 'Nama kategori harus terdiri dari 2 hingga 40 karakter.');
+        }
+    }
+    if (body.kode !== undefined && body.kode !== '') {
+        if (typeof body.kode !== 'string' || body.kode.trim().length < 2 || body.kode.trim().length > 24) {
+            throw errorHttp(400, 'Kode kategori harus terdiri dari 2 hingga 24 karakter.');
+        }
+    }
+}
+
+exports.createCategory = async (req, res) => {
+    validateCategoryBody(req.body, true);
+    const created = await menuItemsModel.createCategory({
+        nama: req.body.nama,
+        kode: req.body.kode,
+    });
+    res.status(201).json({
+        status: 'success',
+        message: 'Kategori baru berhasil ditambahkan',
+        data: created,
+    });
+};
+
+exports.updateCategory = async (req, res) => {
+    validateCategoryBody(req.body, false);
+    if (req.body.nama === undefined && req.body.kode === undefined) {
+        throw errorHttp(400, 'Minimal satu kolom kategori wajib diperbarui.');
+    }
+    const updated = await menuItemsModel.updateCategory(req.params.id, {
+        nama: req.body.nama,
+        kode: req.body.kode,
+    });
+    if (!updated) throw errorHttp(404, 'Kategori tidak ditemukan.');
+    res.json({
+        status: 'success',
+        message: 'Kategori berhasil diperbarui',
+        data: updated,
+    });
+};
+
+exports.removeCategory = async (req, res) => {
+    const deleted = await menuItemsModel.removeCategory(req.params.id);
+    if (!deleted) throw errorHttp(404, 'Kategori tidak ditemukan.');
+    res.status(204).send();
+};
+
 exports.getAll = async (req, res) => {
     const minHarga = parsePrice(req.query.minHarga, 'minHarga');
     const maxHarga = parsePrice(req.query.maxHarga, 'maxHarga');

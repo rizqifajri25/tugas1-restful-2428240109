@@ -101,6 +101,91 @@ async function getCategories() {
     return Category.find().select('kode nama').sort({ nama: 1 }).lean();
 }
 
+function normalizeCategoryCode(kode, nama) {
+    const raw = typeof kode === 'string' && kode.trim() ? kode.trim() : nama.trim();
+    const cleaned = raw
+        .toUpperCase()
+        .replace(/[^A-Z0-9]+/g, '_')
+        .replace(/^_+|_+$/g, '');
+    return cleaned || 'KATEGORI';
+}
+
+async function createCategory({ nama, kode }) {
+    const cleanName = nama.trim();
+    const cleanCode = normalizeCategoryCode(kode, cleanName);
+
+    const existing = await Category.findOne({
+        $or: [
+            { nama: new RegExp(`^${escapeRegex(cleanName)}$`, 'i') },
+            { kode: cleanCode },
+        ],
+    }).lean();
+    if (existing) {
+        const error = new Error('Nama atau kode kategori sudah digunakan.');
+        error.status = 409;
+        throw error;
+    }
+
+    const category = await Category.create({ nama: cleanName, kode: cleanCode });
+    return { _id: category._id, kode: category.kode, nama: category.nama };
+}
+
+async function updateCategory(id, { nama, kode }) {
+    if (!mongoose.isValidObjectId(id)) return null;
+
+    const current = await Category.findById(id);
+    if (!current) return null;
+
+    const nextName = nama !== undefined ? nama.trim() : current.nama;
+    const nextCode = kode !== undefined
+        ? normalizeCategoryCode(kode, nextName)
+        : (nama !== undefined && !kode ? current.kode : current.kode);
+
+    const conflict = await Category.findOne({
+        _id: { $ne: current._id },
+        $or: [
+            { nama: new RegExp(`^${escapeRegex(nextName)}$`, 'i') },
+            { kode: nextCode },
+        ],
+    }).lean();
+    if (conflict) {
+        const error = new Error('Nama atau kode kategori sudah digunakan oleh kategori lain.');
+        error.status = 409;
+        throw error;
+    }
+
+    current.nama = nextName;
+    current.kode = nextCode;
+    await current.save();
+
+    // Sinkronkan nama kategori pada seluruh hidangan yang memakai kategori ini
+    await MenuItem.updateMany(
+        { kategoriId: current._id },
+        { $set: { kategori: current.nama } }
+    );
+
+    return { _id: current._id, kode: current.kode, nama: current.nama };
+}
+
+async function removeCategory(id) {
+    if (!mongoose.isValidObjectId(id)) return false;
+
+    const current = await Category.findById(id);
+    if (!current) return false;
+
+    const usedCount = await MenuItem.countDocuments({ kategoriId: current._id });
+    if (usedCount > 0) {
+        const error = new Error(
+            `Kategori "${current.nama}" masih dipakai oleh ${usedCount} hidangan. Pindahkan atau hapus hidangan tersebut terlebih dahulu.`
+        );
+        error.status = 409;
+        throw error;
+    }
+
+    await Category.deleteOne({ _id: current._id });
+    return true;
+}
+
 async function resolveCategory({ kategori, kategoriId }) {
     let category;
     if (kategoriId !== undefined) {
@@ -153,6 +238,9 @@ module.exports = {
     getAll,
     getById,
     getCategories,
+    createCategory,
+    updateCategory,
+    removeCategory,
     resolveCategory,
     create,
     update,
